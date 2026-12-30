@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "es2018",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "esModuleInterop": false,
+    "noEmit": true
+  },
+  "files": [
+    "../index.d.ts",
+    "types-cjs.ts"
+  ]
+}

@@ -288,33 +288,154 @@ describe('koa-nunjucks on koa v2', function () {
         .expect('Not Found')
         .expect(404, done);
     });
+
+    it('should return rendered html when config.writeResponse is true', function (done) {
+      let renderedHtml;
+
+      app.use(koaNunjucks({
+        path: path.join(__dirname, 'views'),
+      }));
+
+      app.use(async (ctx) => {
+        renderedHtml = await ctx.render('home');
+      });
+
+      request(app.listen())
+        .get('/')
+        .expect('content-type', 'text/html; charset=utf-8')
+        .expect(/<body>Hello from Koa Nunjucks!<\/body>/)
+        .expect(200, (err) => {
+          if (err) {
+            done(err);
+            return;
+          }
+          expect(renderedHtml).to.match(/<body>Hello from Koa Nunjucks!<\/body>/);
+          done();
+        });
+    });
+
+    it('should return rendered html when config.writeResponse is false', function (done) {
+      let renderedHtml;
+      let bodyAfterRender;
+      let typeAfterRender;
+
+      app.use(koaNunjucks({
+        writeResponse: false,
+        path: path.join(__dirname, 'views'),
+      }));
+
+      app.use(async (ctx) => {
+        renderedHtml = await ctx.render('home');
+        bodyAfterRender = ctx.body;
+        typeAfterRender = ctx.type;
+        ctx.body = renderedHtml;
+      });
+
+      request(app.listen())
+        .get('/')
+        .expect(/<body>Hello from Koa Nunjucks!<\/body>/)
+        .expect(200, (err) => {
+          if (err) {
+            done(err);
+            return;
+          }
+          expect(bodyAfterRender).to.be.undefined();
+          expect(typeAfterRender).to.equal('');
+          expect(renderedHtml).to.match(/<body>Hello from Koa Nunjucks!<\/body>/);
+          done();
+        });
+    });
   });
 
   describe('filters', function () {
-    const app = new Koa();
-
-    app.use(koaNunjucks({
-      path: path.join(__dirname, 'views'),
-      configureEnvironment: (env) => {
-        env.addFilter('shorten', function (str, count) {
-          return str.slice(0, count || 5);
-        });
-      },
-    }));
-
-    app.use(async (ctx) => {
-      await ctx.render('filter', {
-        sentence: 'Hello from a filter!',
-        length: 12,
-      });
-    });
-
     it('should allow filters to be defined', function (done) {
+      const app = new Koa();
+
+      app.use(koaNunjucks({
+        path: path.join(__dirname, 'views'),
+        configureEnvironment: (env) => {
+          env.addFilter('shorten', function (str, count) {
+            return str.slice(0, count || 5);
+          });
+        },
+      }));
+
+      app.use(async (ctx) => {
+        await ctx.render('filter', {
+          sentence: 'Hello from a filter!',
+          length: 12,
+        });
+      });
+
       request(app.listen())
         .get('/')
         .expect('content-type', 'text/html; charset=utf-8')
         .expect(/<body>Hello from a<\/body>/)
         .expect(200, done);
+    });
+
+    it('should support async filters via configureEnvironment', function (done) {
+      const app = new Koa();
+
+      app.use(koaNunjucks({
+        path: path.join(__dirname, 'views'),
+        configureEnvironment: (env) => {
+          env.addFilter('shorten', function (str, count, callback) {
+            setImmediate(() => {
+              callback(null, str.slice(0, count || 5));
+            });
+          }, true);
+        },
+      }));
+
+      app.use(async (ctx) => {
+        await ctx.render('filter', {
+          sentence: 'Hello from an async filter!',
+          length: 13,
+        });
+      });
+
+      request(app.listen())
+        .get('/')
+        .expect('content-type', 'text/html; charset=utf-8')
+        .expect(/<body>Hello from an<\/body>/)
+        .expect(200, done);
+    });
+
+    it('should propagate errors from async filters', function (done) {
+      const app = new Koa();
+
+      app.use(async (ctx, next) => {
+        try {
+          await next();
+        } catch (err) {
+          ctx.status = 500;
+          ctx.body = err.message;
+        }
+      });
+
+      app.use(koaNunjucks({
+        path: path.join(__dirname, 'views'),
+        configureEnvironment: (env) => {
+          env.addFilter('shorten', function (str, count, callback) {
+            setImmediate(() => {
+              callback(new Error('Async filter failed'));
+            });
+          }, true);
+        },
+      }));
+
+      app.use(async (ctx) => {
+        await ctx.render('filter', {
+          sentence: 'Hello from an async filter!',
+          length: 13,
+        });
+      });
+
+      request(app.listen())
+        .get('/')
+        .expect(/Async filter failed/)
+        .expect(500, done);
     });
   });
 });

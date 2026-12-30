@@ -36,10 +36,10 @@ app.use(async (ctx) => {
 ### Config Options
 * **ext** *(default: 'njk')*: Extension that will be automatically appended to the file name in `ctx.render` calls. Set to a falsy value to disable.
 * **path** *(default: current directory)*: Path to the templates. Also supports passing an array of paths.
-* **writeResponse** *(default: true)*: If true, writes the rendered output to `response.body`.
+* **writeResponse** *(default: true)*: If true, writes the rendered output to `ctx.body` with `ctx.type = 'html'`. `await ctx.render(...)` always resolves to the rendered HTML string.
 * **functionName** *(default: 'render')*: The name of the function that will be called to render the template.
 * **nunjucksConfig**: Object of [Nunjucks config options](https://mozilla.github.io/nunjucks/api.html#configure).
-* **configureEnvironment**: A function to modify the Nunjucks environment. See the [Extending Nunjucks](#Extending Nunjucks) section below for usage.
+* **configureEnvironment**: A function to modify the Nunjucks environment. See the [Extending Nunjucks](#extending-nunjucks) section below for usage.
 
 ### Global Template Variables
 Use [ctx.state](https://github.com/koajs/koa/blob/master/docs/api/context.md#ctxstate) to make a variable available in all templates.
@@ -57,7 +57,69 @@ app.use(koaNunjucks({
     });
   }
 }));
+```
 
+### Async Rendering and Custom Async Logic
+Nunjucks template function calls (`{{ foo() }}`) are evaluated synchronously and do not support `yield` or awaiting returned promises. To use asynchronous data in templates:
+
+1. **Resolve async work in Koa middleware (recommended):** Fetch or compute values before calling `await ctx.render(view, context)` and pass them via `ctx.state` or the local `context` object.
+2. **Use Nunjucks async filters:** Because `koa-nunjucks-2` renders via Nunjucks' asynchronous `env.render`, async filters registered with `env.addFilter(name, fn, true)` inside `configureEnvironment` work out of the box:
+
+```js
+app.use(koaNunjucks({
+  ext: 'html',
+  path: path.join(__dirname, 'views'),
+  configureEnvironment: (env) => {
+    env.addFilter('fetchUser', (id, callback) => {
+      getUserAsync(id).then(
+        user => callback(null, user.name),
+        err => callback(err)
+      );
+    }, true); // true marks the filter as asynchronous
+  }
+}));
+```
+
+Then invoke the filter in your template:
+
+```njk
+{{ userId | fetchUser }}
+```
+
+For multi-argument asynchronous tags, register a custom Nunjucks extension using `nodes.CallExtensionAsync` via `env.addExtension(...)` inside `configureEnvironment`.
+
+### TypeScript
+TypeScript declarations (`index.d.ts`) are bundled with this package and augment Koa's `BaseContext` with `ctx.render`. Ensure `@types/koa` is installed in your TypeScript project.
+
+```ts
+import Koa from 'koa';
+import koaNunjucks from 'koa-nunjucks-2';
+import path from 'path';
+
+const app = new Koa();
+
+app.use(koaNunjucks({
+  ext: 'html',
+  path: path.join(__dirname, 'views'),
+}));
+
+app.use(async (ctx) => {
+  await ctx.render('home', { double: 'rainbow' });
+});
+```
+
+> Note: Default imports require `esModuleInterop: true` (or ESM). In CommonJS projects with `esModuleInterop: false`, use `import koaNunjucks = require('koa-nunjucks-2');`.
+
+If you configure a custom `functionName`, add a matching module augmentation in your project:
+
+```ts
+import type { RenderFunction } from 'koa-nunjucks-2';
+
+declare module 'koa' {
+  interface BaseContext {
+    renderNunjucks: RenderFunction;
+  }
+}
 ```
 
 ## License

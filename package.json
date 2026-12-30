@@ -7,9 +7,11 @@
     "build": "NODE_ENV=production babel index.js --out-file compiled.js",
     "lint": "eslint -c .eslintrc index.js test/index.js",
     "prepublish": "npm run build",
-    "test": "npm run build && mocha test --require babel-core/register"
+    "test": "npm run build && mocha test --require babel-core/register && npm run test:types",
+    "test:types": "tsc --noEmit -p test/tsconfig.cjs.json && tsc --noEmit -p test/tsconfig.esm.json && tsc --noEmit -p test/tsconfig.augment.json"
   },
   "dependencies": {
+    "@types/nunjucks": "^3.2.7",
     "babel-runtime": "^6.9.2",
     "bluebird": "^3.1.1",
     "lodash.defaults": "^4.0.0",
@@ -17,7 +19,16 @@
     "lodash.merge": "^4.0.1",
     "nunjucks": "^3.0.0"
   },
+  "peerDependencies": {
+    "@types/koa": ">=2.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/koa": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@types/koa": "^2.15.4",
     "babel-cli": "^6.6.5",
     "babel-core": "^6.7.4",
     "babel-eslint": "^7.2.3",
@@ -31,11 +42,14 @@
     "eslint-plugin-import": "^2.3.0",
     "koa": "^2.2.0",
     "mocha": "^3.4.2",
-    "supertest": "^3.0.0"
+    "supertest": "^3.0.0",
+    "typescript": "^5.9.3"
   },
   "main": "compiled.js",
+  "types": "index.d.ts",
   "files": [
-    "compiled.js"
+    "compiled.js",
+    "index.d.ts"
   ],
   "repository": {
     "type": "git",

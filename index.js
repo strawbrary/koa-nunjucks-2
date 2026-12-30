@@ -63,7 +63,7 @@ module.exports = (config = {}) => {
     /**
      * @param {string} view
      * @param {!Object=} context
-     * @returns {string}
+     * @returns {Promise<string>}
      */
     ctx[config.functionName] = async (view, context) => {
       const mergedContext = merge({}, ctx.state, context);
@@ -76,6 +76,8 @@ module.exports = (config = {}) => {
             ctx.type = 'html';
             ctx.body = html;
           }
+
+          return html;
         });
     };
 
