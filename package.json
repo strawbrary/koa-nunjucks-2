@@ -39,7 +39,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git://github.com/strawbrary/koa-nunjucks-2.git"
+    "url": "git+https://github.com/strawbrary/koa-nunjucks-2.git"
   },
   "license": "MIT",
   "bugs": {
