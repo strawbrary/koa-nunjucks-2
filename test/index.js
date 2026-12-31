@@ -1,15 +1,15 @@
 /* eslint-disable func-names, prefer-arrow-callback */
 
 const chai = require('chai');
-chai.use(require('dirty-chai'));
+chai.use(require('dirty-chai').default);
 const Koa = require('koa');
-const koaNunjucks = require('../compiled');
+const koaNunjucks = require('..');
 const path = require('path');
 const request = require('supertest');
 
 const expect = chai.expect;
 
-describe('koa-nunjucks on koa v2', function () {
+describe('koa-nunjucks', function () {
   describe('config', function () {
     it('should fill unspecified config options with defaults', function () {
       const config = {
@@ -62,7 +62,7 @@ describe('koa-nunjucks on koa v2', function () {
         await ctx.renderNunjucks('home');
       });
 
-      request(app.listen())
+      request(app.callback())
         .get('/')
         .expect(200, done);
     });
@@ -79,7 +79,7 @@ describe('koa-nunjucks on koa v2', function () {
         await ctx.render('home.njk');
       });
 
-      request(app.listen())
+      request(app.callback())
         .get('/')
         .expect(/<body>Hello from Koa Nunjucks!<\/body>/)
         .expect(200, done);
@@ -101,7 +101,7 @@ describe('koa-nunjucks on koa v2', function () {
         });
       });
 
-      request(app.listen())
+      request(app.callback())
         .get('/')
         .expect(/<b>Sweet escape<\/b>/)
         .expect(200, done);
@@ -125,14 +125,14 @@ describe('koa-nunjucks on koa v2', function () {
 
     describe('path as array', function () {
       it('should pass for the first path of the paths array', function (done) {
-        request(app.listen())
+        request(app.callback())
           .get('/other')
           .expect(/<h1>Hi i'm supporting multipath<\/h1>/)
           .expect(200, done);
       });
 
       it('should pass for the second path of the paths array', function (done) {
-        request(app.listen())
+        request(app.callback())
           .get('/')
           .expect(/<h1>i'm multi path too<\/h1>/)
           .expect(200, done);
@@ -147,13 +147,14 @@ describe('koa-nunjucks on koa v2', function () {
       app = new Koa();
     });
 
-    it('should throw an error when default render method is already defined', function (done) {
+    it('should throw an error when default render method is already defined', async function () {
+      let caughtError;
+
       app.use(async (ctx, next) => {
         try {
           await next();
         } catch (err) {
-          expect(err.toString()).to.equal('Error: ctx.render is already defined');
-          done();
+          caughtError = err;
         }
       });
 
@@ -168,18 +169,19 @@ describe('koa-nunjucks on koa v2', function () {
         path: path.join(__dirname, 'views'),
       }));
 
-      request(app.listen())
-        .get('/')
-        .end(() => {});
+      await request(app.callback()).get('/');
+      expect(caughtError).to.exist();
+      expect(caughtError.toString()).to.equal('Error: ctx.render is already defined');
     });
 
-    it('should throw an error when custom render method is already defined', function (done) {
+    it('should throw an error when custom render method is already defined', async function () {
+      let caughtError;
+
       app.use(async (ctx, next) => {
         try {
           await next();
         } catch (err) {
-          expect(err.toString()).to.equal('Error: ctx.renderNunjucks2 is already defined');
-          done();
+          caughtError = err;
         }
       });
 
@@ -195,9 +197,9 @@ describe('koa-nunjucks on koa v2', function () {
         path: path.join(__dirname, 'views'),
       }));
 
-      request(app.listen())
-        .get('/')
-        .end(() => {});
+      await request(app.callback()).get('/');
+      expect(caughtError).to.exist();
+      expect(caughtError.toString()).to.equal('Error: ctx.renderNunjucks2 is already defined');
     });
   });
 
@@ -219,7 +221,7 @@ describe('koa-nunjucks on koa v2', function () {
         });
       });
 
-      request(app.listen())
+      request(app.callback())
         .get('/')
         .expect('content-type', 'text/html; charset=utf-8')
         .expect(/<title>Title override<\/title>/)
@@ -242,7 +244,7 @@ describe('koa-nunjucks on koa v2', function () {
         await ctx.render('context');
       });
 
-      request(app.listen())
+      request(app.callback())
         .get('/')
         .expect('content-type', 'text/html; charset=utf-8')
         .expect(/<body>Global<\/body>/)
@@ -266,7 +268,7 @@ describe('koa-nunjucks on koa v2', function () {
         });
       });
 
-      request(app.listen())
+      request(app.callback())
         .get('/')
         .expect('content-type', 'text/html; charset=utf-8')
         .expect(/<body>Local override<\/body>/)
@@ -283,7 +285,7 @@ describe('koa-nunjucks on koa v2', function () {
         await ctx.render('home');
       });
 
-      request(app.listen())
+      request(app.callback())
         .get('/')
         .expect('Not Found')
         .expect(404, done);
@@ -300,7 +302,7 @@ describe('koa-nunjucks on koa v2', function () {
         renderedHtml = await ctx.render('home');
       });
 
-      request(app.listen())
+      request(app.callback())
         .get('/')
         .expect('content-type', 'text/html; charset=utf-8')
         .expect(/<body>Hello from Koa Nunjucks!<\/body>/)
@@ -331,7 +333,7 @@ describe('koa-nunjucks on koa v2', function () {
         ctx.body = renderedHtml;
       });
 
-      request(app.listen())
+      request(app.callback())
         .get('/')
         .expect(/<body>Hello from Koa Nunjucks!<\/body>/)
         .expect(200, (err) => {
@@ -367,7 +369,7 @@ describe('koa-nunjucks on koa v2', function () {
         });
       });
 
-      request(app.listen())
+      request(app.callback())
         .get('/')
         .expect('content-type', 'text/html; charset=utf-8')
         .expect(/<body>Hello from a<\/body>/)
@@ -395,7 +397,7 @@ describe('koa-nunjucks on koa v2', function () {
         });
       });
 
-      request(app.listen())
+      request(app.callback())
         .get('/')
         .expect('content-type', 'text/html; charset=utf-8')
         .expect(/<body>Hello from an<\/body>/)
@@ -432,7 +434,7 @@ describe('koa-nunjucks on koa v2', function () {
         });
       });
 
-      request(app.listen())
+      request(app.callback())
         .get('/')
         .expect(/Async filter failed/)
         .expect(500, done);
