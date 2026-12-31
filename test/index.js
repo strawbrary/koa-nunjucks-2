@@ -11,6 +11,16 @@ const expect = chai.expect;
 
 describe('koa-nunjucks', function () {
   describe('config', function () {
+    it('should work when called with no arguments', function () {
+      const middleware = koaNunjucks();
+
+      expect(middleware).to.be.a('function');
+    });
+
+    it('should throw a TypeError when config is null', function () {
+      expect(koaNunjucks.bind(null, null)).to.throw(TypeError);
+    });
+
     it('should fill unspecified config options with defaults', function () {
       const config = {
         path: path.join(__dirname, 'views'),
@@ -18,6 +28,52 @@ describe('koa-nunjucks', function () {
       koaNunjucks(config);
 
       expect(config.writeResponse).to.be.true();
+    });
+
+    it('should not share default nunjucksConfig across instances', function () {
+      const firstConfig = {
+        path: path.join(__dirname, 'views'),
+        configureEnvironment: (env) => {
+          env.opts.autoescape = false;
+        },
+      };
+      let secondEnv;
+      const secondConfig = {
+        path: path.join(__dirname, 'views'),
+        configureEnvironment: (env) => {
+          secondEnv = env;
+        },
+      };
+
+      koaNunjucks(firstConfig);
+      koaNunjucks(secondConfig);
+
+      expect(firstConfig.nunjucksConfig).to.not.equal(secondConfig.nunjucksConfig);
+      expect(secondEnv.opts.autoescape).to.be.true();
+    });
+
+    it('should fill explicitly undefined config options with defaults', function () {
+      const config = {
+        ext: undefined,
+        writeResponse: undefined,
+        path: path.join(__dirname, 'views'),
+      };
+      koaNunjucks(config);
+
+      expect(config.ext).to.equal('.njk');
+      expect(config.writeResponse).to.be.true();
+    });
+
+    it('should preserve falsy config options instead of overwriting with defaults', function () {
+      const config = {
+        ext: false,
+        writeResponse: false,
+        path: path.join(__dirname, 'views'),
+      };
+      koaNunjucks(config);
+
+      expect(config.ext).to.equal('');
+      expect(config.writeResponse).to.be.false();
     });
 
     it('should add a period to extension when missing', function () {
@@ -40,7 +96,7 @@ describe('koa-nunjucks', function () {
       expect(config.ext).to.equal('.cake');
     });
 
-    it('should throw an error for unknown config options', function () {
+    it('should throw an error for unknown config options without mutating config', function () {
       const config = {
         ext: '.cake',
         path: path.join(__dirname, 'views'),
@@ -48,6 +104,77 @@ describe('koa-nunjucks', function () {
       };
 
       expect(koaNunjucks.bind(null, config)).to.throw('Unknown config option: writeResp');
+      expect(config.writeResponse).to.be.undefined();
+    });
+
+    it('should throw an error listing multiple unknown config options', function () {
+      const config = {
+        path: path.join(__dirname, 'views'),
+        writeResp: true,
+        extraOpt: 'foo',
+      };
+
+      expect(koaNunjucks.bind(null, config)).to.throw('Unknown config option: writeResp, extraOpt');
+    });
+
+    it('should treat Object.prototype property names as unknown config options', function () {
+      const config = {
+        path: path.join(__dirname, 'views'),
+        toString: 'invalid',
+      };
+
+      expect(koaNunjucks.bind(null, config)).to.throw('Unknown config option: toString');
+    });
+
+    it('should preserve inherited valid config options and reject own unknown options', function () {
+      const validConfig = Object.create({
+        ext: 'html',
+        path: path.join(__dirname, 'views'),
+      });
+      koaNunjucks(validConfig);
+
+      expect(validConfig.ext).to.equal('.html');
+      expect(validConfig.writeResponse).to.be.true();
+
+      const invalidConfig = Object.create({
+        ext: 'html',
+        path: path.join(__dirname, 'views'),
+      });
+      invalidConfig.writeResp = true;
+
+      expect(koaNunjucks.bind(null, invalidConfig)).to.throw('Unknown config option: writeResp');
+    });
+
+    it('should expose env.renderAsync returning a native Promise before configureEnvironment', async function () {
+      let capturedEnv;
+      let renderAsyncTypeInHook;
+
+      koaNunjucks({
+        path: path.join(__dirname, 'views'),
+        configureEnvironment: (env) => {
+          capturedEnv = env;
+          renderAsyncTypeInHook = typeof env.renderAsync;
+        },
+      });
+
+      expect(renderAsyncTypeInHook).to.equal('function');
+
+      const singleArgPromise = capturedEnv.renderAsync('home.njk');
+      expect(singleArgPromise).to.be.an.instanceof(Promise);
+      expect(await singleArgPromise).to.match(/<body>Hello from Koa Nunjucks!<\/body>/);
+
+      const twoArgPromise = capturedEnv.renderAsync('context.njk', { park: 'Direct' });
+      expect(twoArgPromise).to.be.an.instanceof(Promise);
+      expect(await twoArgPromise).to.match(/<body>Direct<\/body>/);
+
+      let missingErr;
+      try {
+        await capturedEnv.renderAsync('does-not-exist.njk');
+      } catch (err) {
+        missingErr = err;
+      }
+      expect(missingErr).to.be.an.instanceof(Error);
+      expect(missingErr.message).to.match(/template not found: does-not-exist\.njk/);
     });
 
     it('should allow render method to have a custom name', function (done) {
@@ -273,6 +400,79 @@ describe('koa-nunjucks', function () {
         .expect('content-type', 'text/html; charset=utf-8')
         .expect(/<body>Local override<\/body>/)
         .expect(200, done);
+    });
+
+    it('should deep-merge nested objects from ctx.state and local context', async function () {
+      let stateAfterRender;
+
+      app.use(koaNunjucks({
+        path: path.join(__dirname, 'views'),
+        configureEnvironment: (env) => {
+          env.addFilter('shorten', function (data) {
+            return `${data.region}:${data.name}`;
+          });
+        },
+      }));
+
+      app.use(async (ctx, next) => {
+        ctx.state.sentence = {
+          region: 'West',
+          name: 'Default',
+        };
+
+        await next();
+      });
+
+      app.use(async (ctx) => {
+        await ctx.render('filter', {
+          sentence: {
+            name: 'Local',
+          },
+        });
+        stateAfterRender = ctx.state.sentence;
+      });
+
+      await request(app.callback())
+        .get('/')
+        .expect('content-type', 'text/html; charset=utf-8')
+        .expect(/<body>West:Local<\/body>/)
+        .expect(200);
+
+      expect(stateAfterRender).to.deep.equal({
+        region: 'West',
+        name: 'Default',
+      });
+    });
+
+    it('should reject when rendering a missing template', async function () {
+      let caughtError;
+      let bodyAfterError;
+      let typeAfterError;
+
+      app.use(koaNunjucks({
+        path: path.join(__dirname, 'views'),
+      }));
+
+      app.use(async (ctx) => {
+        try {
+          await ctx.render('does-not-exist');
+        } catch (err) {
+          caughtError = err;
+          bodyAfterError = ctx.body;
+          typeAfterError = ctx.type;
+          ctx.status = 500;
+          ctx.body = err.message;
+        }
+      });
+
+      await request(app.callback())
+        .get('/')
+        .expect(/template not found: does-not-exist\.njk/)
+        .expect(500);
+
+      expect(caughtError).to.be.an.instanceof(Error);
+      expect(bodyAfterError).to.be.undefined();
+      expect(typeAfterError).to.equal('');
     });
 
     it('should not write to response body when config.writeResponse is false', function (done) {
