@@ -10,7 +10,7 @@ Lightweight [Koa](http://koajs.com/) middleware for [Nunjucks](https://mozilla.g
 ```
 npm install --save koa-nunjucks-2
 ```
-NOTE: v3 requires Koa 2 or later. If you're using Koa 1, use v2 of this package.
+NOTE: v4 requires Node.js `^20.19.0 || >=22.13.0` and Koa 2 or later. If you're using Koa 1, use v2 of this package.
 
 ## Usage
 ### Example
