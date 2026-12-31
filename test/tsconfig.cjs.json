@@ -1,11 +1,10 @@
 {
   "compilerOptions": {
-    "target": "es2018",
-    "module": "commonjs",
-    "moduleResolution": "node",
+    "target": "es2022",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
     "strict": true,
     "exactOptionalPropertyTypes": true,
-    "esModuleInterop": false,
     "noEmit": true
   },
   "files": [

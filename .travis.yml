@@ -2,6 +2,5 @@ language: node_js
 node_js:
   - "stable"
 script:
-  - npm run build
   - npm run lint
   - npm test
